@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crouton Alpha — Manual Lathe Simulator</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#0b0f14; color:#e8eef4; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+  #scene-container { position:fixed; inset:0; }
+  canvas { display:block; }
+  .brand {
+    position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:10;
+    padding:8px 18px; border-radius:999px; pointer-events:none;
+    background:rgba(14,20,28,.62); border:1px solid rgba(255,255,255,.14);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    font-weight:700; letter-spacing:.14em; font-size:12px; text-transform:uppercase;
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  .brand span { color:#7cff6b; }
+  .panel {
+    position:fixed; z-index:20; padding:14px; border-radius:16px;
+    background:rgba(16,23,32,.74); border:1px solid rgba(255,255,255,.13);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow:0 18px 40px rgba(0,0,0,.42);
+  }
+  .panel h2 { margin:0 0 10px; font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:#9fb3c8; }
+  .panel h3 { margin:12px 0 6px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#9fb3c8; }
+  #panel-dro { top:16px; left:16px; width:300px; }
+  #panel-target { top:282px; left:16px; width:300px; }
+  .dro-screen {
+    background:#04140a; border:1px solid rgba(124,255,107,.35); border-radius:12px;
+    padding:12px 14px; color:#7cff6b; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    box-shadow: inset 0 0 22px rgba(124,255,107,.14);
+  }
+  .dro-row { display:flex; justify-content:space-between; align-items:baseline; padding:3px 0; }
+  .dro-row .label { color:#4da84a; font-size:12px; letter-spacing:.12em; }
+  .dro-row .value { font-size:24px; font-weight:700; text-shadow:0 0 10px rgba(124,255,107,.55); }
+  .dro-row.small .value { font-size:15px; }
+  .dro-row.amber .label { color:#c99a3a; } .dro-row.amber .value { color:#ffb340; text-shadow:0 0 10px rgba(255,179,64,.5); }
+  .target-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .target-box { background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:10px; text-align:center; }
+  .target-box .t-label { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#9fb3c8; }
+  .target-box .t-value { font-size:26px; font-weight:800; color:#2eff6a; margin-top:4px; font-family: ui-monospace, monospace; }
+  .target-box .t-unit { font-size:12px; color:#9fb3c8; }
+  .target-progress { margin-top:10px; font-size:13px; line-height:1.5; }
+  .target-progress .ok { color:#2eff6a; font-weight:700; }
+  .target-progress .bad { color:#fbbf24; font-weight:700; }
+  .socket-line { margin-top:10px; font-size:12px; color:#8fa4ba; line-height:1.5; word-break:break-all; }
+  .socket-line .connected { color:#2eff6a; font-weight:700; }
+  .socket-line .offline { color:#fbbf24; font-weight:700; }
+  #panel-controls { top:16px; right:16px; width:320px; max-height: calc(100vh - 140px); overflow:auto; }
+  #panel-teacher { bottom:96px; right:16px; width:320px; }
+  #panel-help { bottom:16px; left:16px; width:300px; font-size:13px; line-height:1.55; }
+  #panel-help kbd {
+    background:#243447; border:1px solid rgba(255,255,255,.22); border-bottom-width:3px;
+    border-radius:6px; padding:1px 7px; font-family:ui-monospace,monospace; font-size:12px;
+  }
+  .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+  button {
+    flex:1 1 auto; cursor:pointer; border:1px solid rgba(255,255,255,.18); border-radius:10px;
+    padding:9px 10px; background:#22334a; color:#e8eef4; font-weight:700; font-size:13px;
+    transition: .15s ease;
+  }
+  button:hover { background:#2d4564; transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  button.active { background:#14532d; border-color:#22c55e; color:#bbf7d0; }
+  button.danger { background:#5b1d1d; border-color:#ef4444; }
+  button.warn { background:#5a3a0a; border-color:#f59e0b; }
+  #btn-finish-part {
+    position:fixed; right:16px; bottom:16px; z-index:30; width:320px;
+    padding:18px 16px; font-size:19px; border-radius:16px; letter-spacing:.02em;
+    background:#14532d; border:2px solid #22c55e; color:#dcfce7;
+    box-shadow:0 16px 36px rgba(0,0,0,.5), 0 0 22px rgba(34,197,94,.35);
+  }
+  #btn-finish-part:hover { background:#166534; }
+  #btn-finish-part:disabled { opacity:.55; cursor:not-allowed; transform:none; }
+  input[type="number"], input[type="text"] {
+    width:100%; padding:9px 10px; border-radius:10px; border:1px solid rgba(255,255,255,.2);
+    background:rgba(0,0,0,.35); color:#fff; font-size:15px; outline:none;
+  }
+  input[type="range"] { width:100%; accent-color:#22c55e; }
+  label { display:block; font-size:12px; color:#9fb3c8; margin:8px 0 4px; }
+  .status { margin-top:10px; min-height:20px; font-size:13px; color:#fbbf24; font-weight:600; }
+  .hint { font-size:12px; color:#8fa4ba; line-height:1.5; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #crash-overlay, #submit-overlay {
+    position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center;
+    background:rgba(40,4,4,.82); backdrop-filter: blur(6px);
+  }
+  #submit-overlay { background:rgba(4,40,14,.82); }
+  #crash-overlay.visible, #submit-overlay.visible { display:flex; }
+  .crash-card, .submit-card {
+    width:min(520px, 90vw); text-align:center; padding:30px; border-radius:20px;
+    background:rgba(20,8,8,.92); border:2px solid #ef4444; box-shadow:0 0 60px rgba(239,68,68,.45);
+  }
+  .submit-card { background:rgba(8,20,12,.94); border-color:#22c55e; box-shadow:0 0 60px rgba(34,197,94,.45); }
+  .crash-card h1, .submit-card h1 { margin:0 0 10px; color:#fca5a5; letter-spacing:.08em; }
+  .submit-card h1 { color:#bbf7d0; }
+  .crash-card p, .submit-card p { color:#fecaca; line-height:1.6; }
+  .submit-card p { color:#bbf7d0; }
+  .crash-card button { max-width:260px; margin-top:14px; }
+  @media (max-width: 900px) {
+    #panel-teacher, #panel-help { display:none; }
+    #panel-controls { width:280px; } #panel-dro, #panel-target { width:260px; }
+    #btn-finish-part { width:280px; }
+  }
+</style>
+</head>
+<body>
+<div id="scene-container"></div>
+<div class="brand">Crouton Alpha <span>•</span> Manual Lathe Simulator</div>
+
+<div class="panel" id="panel-dro">
+  <h2>Digital Readout (DRO)</h2>
+  <div class="dro-screen">
+    <div class="dro-row"><span class="label">X (mm)</span><span class="value" id="dro-x">0.00</span></div>
+    <div class="dro-row"><span class="label">Z (mm)</span><span class="value" id="dro-z">0.00</span></div>
+    <div class="dro-row small"><span class="label">Ø at Tip</span><span class="value" id="dro-dia">50.00</span></div>
+    <div class="dro-row small amber"><span class="label">Depth</span><span class="value" id="dro-depth">0.00</span></div>
+    <div class="dro-row small"><span class="label">Mode</span><span class="value" id="dro-mode">TURNING</span></div>
+    <div class="dro-row small"><span class="label">Spindle</span><span class="value" id="dro-rpm">600 RPM</span></div>
+    <div class="dro-row small"><span class="label">Tip Z</span><span class="value" id="dro-tip">60.00</span></div>
+  </div>
+  <div class="hint" style="margin-top:10px;">Workpiece (stock) Ø50 × 100 mm, 40 slices × 2.5 mm. Centre height Y = 100.<br>Finished size = Target Ø × Target Length (green ghost).</div>
+  <div class="hint" style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,.12);">
+    <b>Pin tip:</b> <span id="tip-readout" style="color:#7cff6b; font-family:ui-monospace,monospace;">X 38.0 / Z 60.0</span><br>
+    <span>Green = cutting • Yellow = safe (not touching)</span>
+  </div>
+</div>
+
+<div class="panel" id="panel-target">
+  <h2>Assigned Job — Target</h2>
+  <div class="target-grid">
+    <div class="target-box">
+      <div class="t-label">Target Ø</div>
+      <div class="t-value"><span id="target-dia">--</span><span class="t-unit"> mm</span></div>
+      <div class="t-label" style="margin-top:6px;">Stock Ø50 mm</div>
+    </div>
+    <div class="target-box">
+      <div class="t-label">Target Length</div>
+      <div class="t-value"><span id="target-len">--</span><span class="t-unit"> mm</span></div>
+      <div class="t-label" style="margin-top:6px;">Stock 100 mm</div>
+    </div>
+  </div>
+  <div class="target-progress" id="target-progress">Waiting for teacher job assignment…</div>
+  <div id="target-legend" style="font-size:12px; line-height:1.6; margin-top:8px;">
+    <span style="color:#2eff6a;">●</span> Green ghost = finished part &nbsp;•&nbsp;
+    <span style="color:#ffd166;">●</span> Yellow ring = stop here (Length).<br>
+    Diameter: cut until green ghost fits. Length: stop at yellow ring.<br>
+    <b>Order:</b> 1) Facing (Facing Pos. button) 2) Turning to Ø 3) Turn Length to yellow ring.
+  </div>
+  <div class="socket-line">
+    Student: <span id="student-id-display">—</span><br>
+    Server: <span id="socket-status" class="offline">Connecting…</span>
+  </div>
+</div>
+
+<div class="panel" id="panel-controls">
+  <h2>Controls</h2>
+  <div class="btn-row"><button id="btn-spindle" class="active">Spindle: ON</button></div>
+  <h3>Cutting Mode</h3>
+  <div class="btn-row">
+    <button id="btn-mode-turning" class="active">Turning (max 0.5 mm)</button>
+    <button id="btn-mode-facing" class="">Facing (max 0.1 mm)</button>
+  </div>
+  <h3>Zero &amp; Infeed</h3>
+  <div class="btn-row">
+    <button id="btn-zero-x">Zero X</button>
+    <button id="btn-zero-z">Zero Z</button>
+  </div>
+  <label for="infeed-input">Infeed (mm from Zero X)</label>
+  <input id="infeed-input" type="number" step="0.01" min="0" value="0.5">
+  <div class="btn-row"><button id="btn-infeed">Infeed →</button></div>
+  <h3>Quick Positions</h3>
+  <div class="btn-row">
+    <button id="btn-pos-facing">Go to Facing</button>
+    <button id="btn-pos-turning">Go to Turning</button>
+    <button id="btn-pos-stop">Go to Stop</button>
+  </div>
+  <div class="hint" style="font-size:12px;">Facing = front face (Z 40) • Turning = yellow stop (Z 40+Length) • Stop = same as Turning</div>
+  <h3>Setup Helpers</h3>
+  <div class="grid2">
+    <button id="btn-touch-off">Touch Off Ø</button>
+    <button id="btn-facing-pos">Facing Pos.</button>
+  </div>
+  <div class="btn-row">
+    <button id="btn-retract">Retract Tool</button>
+    <button id="btn-reset" class="warn">Reset Workpiece</button>
+  </div>
+  <div class="status" id="status-message"></div>
+  <div class="hint">Arrow keys work when focus is not in an input box.</div>
+</div>
+
+<div class="panel" id="panel-teacher">
+  <h2>Teacher Settings</h2>
+  <label for="teacher-target-z">Target Z (manual override): <span id="teacher-target-z-label">60.0</span></label>
+  <input id="teacher-target-z" type="range" min="45" max="85" step="0.5" value="60">
+  <label><input id="chk-target" type="checkbox" checked> Show green ghost + yellow stop ring</label>
+  <label><input id="chk-guides" type="checkbox"> Show guide lines (stock outline + centre)</label>
+  <label><input id="chk-forgiving" type="checkbox" checked> Forgiving cut check (ON = clamp, OFF = crash sooner)</label>
+  <label for="speed-range">Spindle Speed (visual): <span id="speed-label">600 RPM</span></label>
+  <input id="speed-range" type="range" min="100" max="1200" step="50" value="600">
+  <div class="hint" style="margin-top:8px;">
+    Depth limits — Turning: 0.5 mm/pass • Facing: 0.1 mm/pass.<br>
+    Stock Ø50 × 100 mm. Chuck face Z=90, front face Z=40.<br>
+    Green ghost = finished Ø × Length. Yellow ring = where to STOP.<br>
+    <b>Facing:</b> put Tip Z just at the front face (40 mm).<br>
+    <b>Turning:</b> put Tip Z where you want to turn, then Infeed.<br>
+    <span style="color:#ffd166;">Tip: retract (X out) before moving Z sideways, or you'll cut a groove.</span>
+  </div>
+</div>
+
+<div class="panel" id="panel-help">
+  <h2>Keyboard</h2>
+  <div><kbd>←</kbd> <kbd>→</kbd> Move Carriage (Z) — ← toward chuck, → away</div>
+  <div><kbd>↑</kbd> Cross-slide IN (toward workpiece)</div>
+  <div><kbd>↓</kbd> Cross-slide OUT (retract)</div>
+  <div style="margin-top:8px;">Drag to orbit • Scroll to zoom. Camera starts front-right at the chuck / cutting area.</div>
+</div>
+
+<button id="btn-finish-part">✓ Finish Part</button>
+
+<div id="crash-overlay">
+  <div class="crash-card">
+    <h1>💥 CRASH!</h1>
+    <p id="crash-reason">Tool crashed.</p>
+    <p class="hint">Spindle stopped. Reset to try again — take a smaller depth of cut.</p>
+    <button id="btn-crash-reset">Reset Simulation</button>
+  </div>
+</div>
+
+<div id="submit-overlay">
+  <div class="submit-card">
+    <h1>✓ Part Submitted Successfully</h1>
+    <p>Your measured part has been sent to the teacher dashboard.</p>
+    <p class="hint">Returning to waiting room…</p>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================
+   STUDENT SESSION + SOCKET.IO
+   ============================================================ */
+const studentId = sessionStorage.getItem('studentId');
+if (!studentId) {
+  window.location.href = 'student-login.html';
+}
+
+const socket = (typeof io !== 'undefined') ? io() : { on: () => {}, emit: () => {}, join: () => {}, connected: false };
+function safeEmit(event, payload) {
+  try { if (socket && typeof socket.emit === 'function') socket.emit(event, payload); } catch (e) { console.warn('Socket emit failed', event, e); }
+}
+function setSocketStatus(text, connected) {
+  const el = document.getElementById('socket-status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = connected ? 'connected' : 'offline';
+}
+document.getElementById('student-id-display').textContent = studentId || '—';
+setSocketStatus('Connecting…', false);
+
+if (socket && typeof socket.on === 'function') {
+  socket.on('connect', () => {
+    setSocketStatus('Connected', true);
+    const studentName = sessionStorage.getItem('studentName') || 'Student';
+    safeEmit('student-join', { studentId, name: studentName });
+    safeEmit('student-working', { studentId });
+  });
+  socket.on('disconnect', () => setSocketStatus('Offline', false));
+  socket.on('connect_error', () => setSocketStatus('Offline', false));
+  socket.on('job-assigned', (job) => {
+    if (!job) return;
+    applyJob(job);
+  });
+}
+safeEmit('student-join', { studentId, name: sessionStorage.getItem('studentName') || 'Student' });
+safeEmit('student-working', { studentId });
+
+/* Read assigned job from sessionStorage (set by student-waiting.html) */
+const storedDia = parseFloat(sessionStorage.getItem('jobDia') || sessionStorage.getItem('targetDia'));
+const storedLen = parseFloat(sessionStorage.getItem('jobLen') || sessionStorage.getItem('targetLen'));
+
+/* ============================================================
+   CONSTANTS — units are mm, 1 unit = 1 mm
+   ============================================================ */
+const CENTER_Y = 100;
+const WORKPIECE_RADIUS = 25;
+const WORKPIECE_LENGTH = 100;
+const FRONT_Z = 40;
+const BACK_Z = 140;
+const CHUCK_FACE_Z = 90;
+const SLICE_COUNT = 40;
+const SLICE_THICKNESS = 2.5;
+const TOOL_TIP_OFFSET = 25;
+const PIN_RADIUS = 4;
+const PIN_LENGTH = 85;
+const TURNING_MAX_DEPTH = 0.5;
+const FACING_MAX_DEPTH = 0.1;
+const TOOL_X_MIN = 4, TOOL_X_MAX = 80;
+const TIP_Z_MIN = 35;
+
+const state = {
+  carriageZ: 85,
+  toolX: 30,
+  zeroX: 30,
+  zeroZ: 85,
+  spindleOn: true,
+  mode: 'turning',
+  speedRPM: 600,
+  targetToolX: null,
+  crashed: false,
+  submitted: false,
+};
+
+/* Job target — from sessionStorage + live job-assigned events */
+let targetDia = isFinite(storedDia) ? clamp(storedDia, 5, 50) : null;
+let targetLen = isFinite(storedLen) ? storedLen : null;
+let targetZ = isFinite(storedLen) ? clamp(FRONT_Z + storedLen, 42, 88) : 60;
+
+function getToolTipZ() { return state.carriageZ - TOOL_TIP_OFFSET; }
+function getToolTipX() { return state.toolX; }
+function sliceIndexAtZ(z) {
+  const idx = Math.floor((z - FRONT_Z) / SLICE_THICKNESS);
+  return (idx >= 0 && idx < SLICE_COUNT) ? idx : -1;
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+const $ = id => document.getElementById(id);
+const container = $('scene-container');
+
+function applyJob(job) {
+  if (!job) return;
+  const diaRaw = job.targetDia ?? job.targetDiameter ?? job.target_dia ?? job.target_diameter;
+  const lenRaw = job.targetLen ?? job.targetLength ?? job.target_length ?? job.target_len;
+  const dia = parseFloat(diaRaw);
+  const len = parseFloat(lenRaw);
+  if (isFinite(dia)) targetDia = clamp(dia, 5, 50);
+  if (isFinite(len)) {
+    targetLen = len;
+    targetZ = clamp(FRONT_Z + len, 42, 88);
+    const slider = document.getElementById('teacher-target-z');
+    if (slider) slider.value = clamp(targetZ, 45, 85);
+    document.getElementById('teacher-target-z-label').textContent = clamp(targetZ, 45, 85).toFixed(1);
+  }
+  sessionStorage.setItem('jobDia', targetDia);
+  sessionStorage.setItem('jobLen', targetLen);
+  sessionStorage.setItem('targetDia', targetDia);
+  sessionStorage.setItem('targetLen', targetLen);
+  updateTargetPanelUI();
+  updateTargetLine();
+  setStatus(`New job assigned: Ø${isFinite(dia) ? dia.toFixed(2) : '--'} × ${isFinite(len) ? len.toFixed(2) : '--'} mm`);
+}
+
+/* ---------------- Renderer / Scene / Camera ---------------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f14);
+scene.fog = new THREE.Fog(0x0b0f14, 520, 1150);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 2500);
+camera.position.set(172, 156, 98);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, CENTER_Y, 64);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 70;
+controls.maxDistance = 650;
+controls.maxPolarAngle = Math.PI * 0.55;
+controls.update();
+
+/* ---------------- Lighting ---------------- */
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+scene.add(new THREE.HemisphereLight(0xffffff, 0x1a2a3a, 0.65));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+keyLight.position.set(140, 240, 90);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.left = -180; keyLight.shadow.camera.right = 180;
+keyLight.shadow.camera.top = 220; keyLight.shadow.camera.bottom = -60;
+keyLight.shadow.camera.near = 10; keyLight.shadow.camera.far = 700;
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x9db8ff, 0.55);
+fillLight.position.set(-140, 140, -100);
+scene.add(fillLight);
+const cutLight = new THREE.PointLight(0xff7722, 0, 110, 1.6);
+cutLight.position.set(20, CENTER_Y, 60);
+scene.add(cutLight);
+const chuckLight = new THREE.PointLight(0xffffff, 0.5, 300, 1.8);
+chuckLight.position.set(60, 170, 130);
+scene.add(chuckLight);
+
+/* ---------------- Procedural worn-paint texture ---------------- */
+function makeWornPaintTexture(base = '#c9bb9d', repeat = 1) {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+  const cols = ['rgba(95,74,45,','rgba(60,50,35,','rgba(232,222,188,','rgba(115,84,50,','rgba(80,60,40,','rgba(40,35,25,'];
+  for (let i = 0; i < 950; i++) {
+    const x = Math.random()*512, y = Math.random()*512, r = 2+Math.random()*30;
+    const a = 0.04+Math.random()*0.17;
+    ctx.fillStyle = cols[Math.floor(Math.random()*cols.length)]+a+')';
+    ctx.beginPath(); ctx.ellipse(x, y, r, r*0.6, Math.random()*Math.PI, 0, Math.PI*2); ctx.fill();
+  }
+  for (let i = 0; i < 80; i++) {
+    const x = Math.random()*512, y0 = Math.random()*320, l = 40+Math.random()*170;
+    ctx.strokeStyle = 'rgba(70,55,35,'+(0.08+Math.random()*0.16)+')';
+    ctx.lineWidth = 1+Math.random()*3;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x+(Math.random()*8-4), y0+l); ctx.stroke();
+  }
+  for (let i = 0; i < 45; i++) {
+    const x = Math.random()*512, y = Math.random()*512;
+    ctx.strokeStyle = 'rgba(232,225,198,'+(0.12+Math.random()*0.2)+')'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x+(Math.random()*70-35), y+(Math.random()*36-18)); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+function makeChartTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ddd6c2'; ctx.fillRect(0,0,256,256);
+  ctx.strokeStyle = 'rgba(60,50,35,0.55)'; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 8; i++) {
+    const x = 30 + (i%4)*62, y = 35 + Math.floor(i/4)*110, r = 20;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x-r, y); ctx.lineTo(x+r, y); ctx.moveTo(x, y-r); ctx.lineTo(x, y+r); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(60,50,35,0.8)';
+  ctx.font = '12px monospace'; ctx.fillText('SPEED CHART', 88, 18);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const wornTex = makeWornPaintTexture('#c9bb9d', 1);
+const wornTexLarge = makeWornPaintTexture('#c0b398', 2);
+const wornTexDark = makeWornPaintTexture('#b3a182', 1);
+const chartTex = makeChartTexture();
+
+const matWorn = new THREE.MeshStandardMaterial({ map: wornTex, color: 0xffffff, metalness: 0.22, roughness: 0.82 });
+const matWornLarge = new THREE.MeshStandardMaterial({ map: wornTexLarge, color: 0xffffff, metalness: 0.22, roughness: 0.85 });
+const matWornDark = new THREE.MeshStandardMaterial({ map: wornTexDark, color: 0xbdb09a, metalness: 0.25, roughness: 0.85 });
+const matSteel = new THREE.MeshStandardMaterial({ color: 0x9aa6b2, metalness: 0.9, roughness: 0.32 });
+const matWay = new THREE.MeshStandardMaterial({ color: 0xc2c9d1, metalness: 0.92, roughness: 0.22 });
+const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x454f59, metalness: 0.85, roughness: 0.42 });
+const matCastIron = new THREE.MeshStandardMaterial({ color: 0x3b4148, metalness: 0.7, roughness: 0.62 });
+const matRedOxide = new THREE.MeshStandardMaterial({ color: 0x6b1f1f, metalness: 0.35, roughness: 0.7 });
+const matPin = new THREE.MeshStandardMaterial({ color: 0xdfe6ee, metalness: 0.95, roughness: 0.16 });
+const matWhiteWheel = new THREE.MeshStandardMaterial({ color: 0xe8e6de, metalness: 0.35, roughness: 0.45 });
+const matBlackWheel = new THREE.MeshStandardMaterial({ color: 0x1c1e20, metalness: 0.4, roughness: 0.55 });
+
+function box(parent, sx, sy, sz, x, y, z, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+function cyl(parent, r, h, x, y, z, mat, axis = 'y', seg = 32) {
+  const g = new THREE.CylinderGeometry(r, r, h, seg);
+  if (axis === 'z') g.rotateX(Math.PI/2); else if (axis === 'x') g.rotateZ(Math.PI/2);
+  const m = new THREE.Mesh(g, mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+
+/* ---------------- Floor / Bed / Cabinets ---------------- */
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1200,1200), new THREE.MeshStandardMaterial({ color:0x141a22, roughness:0.95 }));
+floor.rotation.x = -Math.PI/2; floor.position.y = 0; floor.receiveShadow = true;
+scene.add(floor);
+
+box(scene, 86, 36, 280, 0, 18, 60, matWornLarge);
+cyl(scene, 6, 3, 44, 22, 168, new THREE.MeshStandardMaterial({ color:0xd33a3a, metalness:0.2, roughness:0.5 }), 'x');
+cyl(scene, 6, 3, 44, 10, 168, new THREE.MeshStandardMaterial({ color:0x2fae6b, metalness:0.2, roughness:0.5 }), 'x');
+cyl(scene, 6, 3, 44, 22, 182, matWhiteWheel, 'x');
+cyl(scene, 6, 3, 44, 10, 182, matDarkSteel, 'x');
+box(scene, 6, 14, 16, 44, 18, 152, new THREE.MeshStandardMaterial({ color:0xf2c230, metalness:0.2, roughness:0.5 }));
+cyl(scene, 4, 4, 47.5, 18, 152, matBlackWheel, 'x');
+
+box(scene, 72, 36, 280, 0, 50, 60, matWornLarge);
+box(scene, 72, 6, 280, 0, 35, 60, matCastIron);
+box(scene, 16, 5, 272, -16, 70, 60, matWay);
+box(scene, 16, 5, 272, 12, 70, 60, matWay);
+box(scene, 10, 6, 272, -2, 69, 60, matRedOxide);
+box(scene, 12, 10, 272, 31, 60, 60, matCastIron);
+cyl(scene, 4, 262, 22, 52, 60, matSteel, 'z', 20);
+cyl(scene, 2.8, 262, 22, 44, 60, matSteel, 'z', 16);
+
+box(scene, 4, 135, 180, -50, 100, 105, matWornLarge);
+box(scene, 78, 5, 180, -14, 34, 105, matWornLarge);
+box(scene, 78, 135, 4, -14, 100, 195, matWornLarge);
+
+/* ---------------- Headstock ---------------- */
+const headstock = new THREE.Group(); scene.add(headstock);
+box(headstock, 94, 128, 58, 0, 98, 168, matWorn);
+box(headstock, 96, 10, 60, 0, 167, 168, matWornDark);
+box(headstock, 94, 8, 58, 0, 36, 168, matDarkSteel);
+cyl(headstock, 15, 22, 0, CENTER_Y, 130, matDarkSteel, 'z', 32);
+cyl(headstock, 9, 10, 0, CENTER_Y, 121, matSteel, 'z', 24);
+const chartPlate = new THREE.Mesh(new THREE.PlaneGeometry(44, 88), new THREE.MeshStandardMaterial({ map: chartTex, metalness:0.1, roughness:0.7 }));
+chartPlate.position.set(47.4, 110, 168); chartPlate.rotation.y = Math.PI/2;
+headstock.add(chartPlate);
+cyl(headstock, 10, 8, 52, 134, 150, matWhiteWheel, 'x', 28);
+cyl(headstock, 15, 8, 53, 106, 176, matBlackWheel, 'x', 6);
+cyl(headstock, 5, 14, 53, 106, 176, matSteel, 'x', 16);
+const lever = cyl(headstock, 2.2, 24, 56, 118, 186, matDarkSteel, 'z', 12);
+lever.rotation.x = 0.7; lever.rotation.z = -0.4;
+cyl(headstock, 9, 7, 52, 62, 152, matWhiteWheel, 'x', 28);
+cyl(headstock, 9, 7, 52, 62, 184, matWhiteWheel, 'x', 28);
+cyl(headstock, 4, 6, 52, 86, 163, matDarkSteel, 'x', 12);
+
+/* ---------------- Tailstock ---------------- */
+const tailstock = new THREE.Group(); scene.add(tailstock);
+box(tailstock, 64, 84, 42, 0, 80, -55, matWorn);
+cyl(tailstock, 9, 46, 0, CENTER_Y, -20, matSteel, 'z', 24);
+cyl(tailstock, 14, 7, 0, CENTER_Y, -78, matWhiteWheel, 'z', 28);
+box(tailstock, 64, 8, 42, 0, 39, -55, matDarkSteel);
+
+/* ---------------- Spindle + Chuck + Workpiece ---------------- */
+const workpieceGroup = new THREE.Group();
+workpieceGroup.position.set(0, CENTER_Y, 0);
+scene.add(workpieceGroup);
+
+cyl(workpieceGroup, 52, 10, 0, 0, 128, matDarkSteel, 'z', 48);
+cyl(workpieceGroup, 48, 34, 0, 0, 107, matSteel, 'z', 48);
+cyl(workpieceGroup, 44, 5, 0, 0, 92.5, matDarkSteel, 'z', 48);
+cyl(workpieceGroup, 12, 6, 0, 0, 88, matDarkSteel, 'z', 24);
+for (let i = 0; i < 3; i++) {
+  cyl(workpieceGroup, 3, 2, Math.cos(i*2.09+0.5)*40, Math.sin(i*2.09+0.5)*40, 93, matDarkSteel, 'z', 12);
+}
+
+function makeJaw(angle) {
+  const g = new THREE.Group();
+  g.position.set(Math.cos(angle)*34.5, Math.sin(angle)*34.5, 100);
+  g.rotation.z = angle;
+  const rear = new THREE.Mesh(new THREE.BoxGeometry(19, 14, 12), matSteel);
+  rear.position.set(0, 0, 5); rear.castShadow = rear.receiveShadow = true; g.add(rear);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(15, 10, 10), matSteel);
+  front.position.set(-2, 0, -5); front.castShadow = front.receiveShadow = true; g.add(front);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(6, 11, 9), matDarkSteel);
+  grip.position.set(-6.5, 0, -5); grip.castShadow = true; g.add(grip);
+  for (let s = 0; s < 3; s++) {
+    const serr = new THREE.Mesh(new THREE.BoxGeometry(2, 11.5, 2), matDarkSteel);
+    serr.position.set(-9 + s*2, 0, -5); g.add(serr);
+  }
+  return g;
+}
+for (let i = 0; i < 3; i++) workpieceGroup.add(makeJaw(Math.PI*1.5 + i*Math.PI*2/3));
+
+const sliceGeometry = new THREE.CylinderGeometry(1, 1, 1, 48, 1, false);
+sliceGeometry.rotateX(Math.PI/2);
+const slices = [];
+for (let i = 0; i < SLICE_COUNT; i++) {
+  const centerZ = FRONT_Z + (i + 0.5) * SLICE_THICKNESS;
+  const shade = 0.72 + (i % 2) * 0.08;
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0xb8c0c8).multiplyScalar(shade),
+    metalness: 0.85, roughness: 0.34, emissive: 0xff2a00, emissiveIntensity: 0,
+  });
+  const mesh = new THREE.Mesh(sliceGeometry, mat);
+  mesh.position.set(0, 0, centerZ);
+  mesh.scale.set(WORKPIECE_RADIUS, WORKPIECE_RADIUS, SLICE_THICKNESS);
+  mesh.castShadow = mesh.receiveShadow = true;
+  workpieceGroup.add(mesh);
+  slices.push({ mesh, radius: WORKPIECE_RADIUS, centerZ, glow: 0 });
+}
+function refreshSliceMesh(s) { s.mesh.scale.set(s.radius, s.radius, SLICE_THICKNESS); }
+
+/* SIMPLIFIED target visual: green ghost (finished part) + yellow stop ring. */
+const TARGET_POINTS = 72;
+const targetGeo = new THREE.BufferGeometry();
+const targetPos = new Float32Array(TARGET_POINTS * 3);
+targetGeo.setAttribute('position', new THREE.BufferAttribute(targetPos, 3));
+const targetLine = new THREE.LineLoop(targetGeo, new THREE.LineBasicMaterial({ color: 0x2eff6a, depthTest: false, transparent: true, opacity: 0.95 }));
+targetLine.position.set(0, CENTER_Y, targetZ);
+targetLine.frustumCulled = false;
+targetLine.renderOrder = 1000;
+scene.add(targetLine);
+const targetRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 72), new THREE.MeshBasicMaterial({ color: 0x2eff6a, transparent: true, opacity: 0.9, depthTest: false }));
+targetRing.position.set(0, CENTER_Y, targetZ);
+targetRing.renderOrder = 1001;
+scene.add(targetRing);
+
+const ghostGeo = new THREE.CylinderGeometry(1, 1, 1, 48, 1, false);
+ghostGeo.rotateX(Math.PI / 2);
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x2eff6a, transparent: true, opacity: 0.18, depthWrite: false });
+const ghost = new THREE.Mesh(ghostGeo, ghostMat);
+ghost.renderOrder = 999;
+scene.add(ghost);
+const ghostRingFront = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 8, 72), new THREE.MeshBasicMaterial({ color: 0x2eff6a, transparent: true, opacity: 0.95, depthTest: false }));
+ghostRingFront.renderOrder = 1002;
+scene.add(ghostRingFront);
+const ghostRingBack = ghostRingFront.clone();
+ghostRingBack.renderOrder = 1002;
+scene.add(ghostRingBack);
+const stopRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 72), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.98, depthTest: false }));
+stopRing.renderOrder = 1003;
+scene.add(stopRing);
+
+/* Tiny labels (much smaller than before, only for the integer values) */
+function makeTextSprite(text, color = '#2eff6a') {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.font = 'bold 30px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 4, 256, 56);
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.strokeRect(3, 7, 250, 50);
+  ctx.fillStyle = color; ctx.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  spr.renderOrder = 1010;
+  spr.scale.set(20, 5, 1);
+  return spr;
+}
+const labelStock = makeTextSprite('Ø50 × 100', '#7cff6b');
+labelStock.position.set(0, CENTER_Y + 40, FRONT_Z + 70);
+scene.add(labelStock);
+const labelTarget = makeTextSprite('Ø24', '#2eff6a');
+labelTarget.visible = false;
+scene.add(labelTarget);
+const labelLen = makeTextSprite('80 mm', '#ffd166');
+labelLen.visible = false;
+scene.add(labelLen);
+
+function updateTargetLine() {
+  const idx = sliceIndexAtZ(targetZ);
+  const currentR = (idx >= 0 ? slices[idx].radius : WORKPIECE_RADIUS) + 0.35;
+  const hasTarget = (targetDia !== null && targetLen !== null);
+  const ringR = (targetDia !== null ? targetDia / 2 + 0.35 : currentR);
+  for (let i = 0; i < TARGET_POINTS; i++) {
+    const a = (i / TARGET_POINTS) * Math.PI * 2;
+    targetPos[i*3] = Math.cos(a)*currentR; targetPos[i*3+1] = Math.sin(a)*currentR; targetPos[i*3+2] = 0;
+  }
+  targetGeo.attributes.position.needsUpdate = true;
+  targetRing.scale.set(ringR, ringR, 1);
+  targetLine.position.z = targetZ; targetRing.position.z = targetZ;
+
+  if (hasTarget) {
+    const r = targetDia / 2;
+    ghost.scale.set(r, r, targetLen);
+    ghost.position.set(0, CENTER_Y, FRONT_Z + targetLen / 2);
+    ghost.visible = true;
+    ghostRingFront.scale.set(r + 0.35, r + 0.35, 1);
+    ghostRingFront.position.set(0, CENTER_Y, FRONT_Z);
+    ghostRingBack.scale.set(r + 0.35, r + 0.35, 1);
+    ghostRingBack.position.set(0, CENTER_Y, FRONT_Z + targetLen);
+    ghostRingFront.visible = ghostRingBack.visible = true;
+    stopRing.scale.set(r + 0.6, r + 0.6, 1);
+    stopRing.position.set(0, CENTER_Y, targetZ);
+    stopRing.visible = true;
+    labelTarget.visible = true;
+    labelTarget.position.set(0, CENTER_Y + r + 18, targetZ);
+    labelLen.visible = true;
+    labelLen.position.set(-r, CENTER_Y + r + 18, FRONT_Z + targetLen / 2);
+    const ttxt = `Ø${targetDia.toFixed(0)}`;
+    if (labelTarget.userData.text !== ttxt) {
+      labelTarget.userData.text = ttxt;
+      const c = labelTarget.material.map.image; const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 64); ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 4, 256, 56);
+      ctx.strokeStyle = '#2eff6a'; ctx.lineWidth = 3; ctx.strokeRect(3, 7, 250, 50);
+      ctx.font = 'bold 30px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#2eff6a'; ctx.fillText(ttxt, 128, 34); labelTarget.material.map.needsUpdate = true;
+    }
+    const ltxt = `${targetLen.toFixed(0)} mm`;
+    if (labelLen.userData.text !== ltxt) {
+      labelLen.userData.text = ltxt;
+      const c = labelLen.material.map.image; const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 64); ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 4, 256, 56);
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.strokeRect(3, 7, 250, 50);
+      ctx.font = 'bold 30px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd166'; ctx.fillText(ltxt, 128, 34); labelLen.material.map.needsUpdate = true;
+    }
+  } else {
+    ghost.visible = false;
+    ghostRingFront.visible = ghostRingBack.visible = false;
+    stopRing.visible = false;
+    labelTarget.visible = false;
+    labelLen.visible = false;
+  }
+  labelStock.visible = ($('chk-target') && $('chk-target').checked);
+}
+
+/* Guide lines: stock outline (Ø50, full length) + centre line + length dimension */
+const guideGroup = new THREE.Group();
+scene.add(guideGroup);
+const guideStockGeo = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true);
+guideStockGeo.rotateX(Math.PI / 2);
+const guideStock = new THREE.Mesh(guideStockGeo, new THREE.MeshBasicMaterial({ color: 0x7cff6b, wireframe: true, transparent: true, opacity: 0.35, depthWrite: false }));
+guideStock.scale.set(WORKPIECE_RADIUS + 0.4, WORKPIECE_RADIUS + 0.4, WORKPIECE_LENGTH);
+guideStock.position.set(0, CENTER_Y, FRONT_Z + WORKPIECE_LENGTH / 2);
+guideGroup.add(guideStock);
+const centreGeo = new THREE.BufferGeometry();
+const centrePos = new Float32Array(2 * 3);
+centreGeo.setAttribute('position', new THREE.BufferAttribute(centrePos, 3));
+const centreLine = new THREE.Line(centreGeo, new THREE.LineBasicMaterial({ color: 0x8fa4ba, transparent: true, opacity: 0.7 }));
+centreLine.position.set(0, CENTER_Y, 0);
+guideGroup.add(centreLine);
+const lenGeo = new THREE.BufferGeometry();
+const lenPos = new Float32Array(2 * 3);
+lenGeo.setAttribute('position', new THREE.BufferAttribute(lenPos, 3));
+const lenLine = new THREE.Line(lenGeo, new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9 }));
+lenLine.position.set(0, CENTER_Y + WORKPIECE_RADIUS + 10, 0);
+guideGroup.add(lenLine);
+const lenTickGeo = new THREE.BufferGeometry();
+const lenTickPos = new Float32Array(4 * 3);
+lenTickGeo.setAttribute('position', new THREE.BufferAttribute(lenTickPos, 3));
+const lenTicks = new THREE.LineSegments(lenTickGeo, new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9 }));
+lenTicks.position.copy(lenLine.position);
+guideGroup.add(lenTicks);
+function updateGuideLines() {
+  const show = ($('chk-guides') && $('chk-guides').checked);
+  guideGroup.visible = !!show;
+  if (!show) return;
+  // Centre line along Z from front face to chuck face
+  centrePos[0] = 0; centrePos[1] = 0; centrePos[2] = FRONT_Z - 5;
+  centrePos[3] = 0; centrePos[4] = 0; centrePos[5] = CHUCK_FACE_Z - 5;
+  centreGeo.attributes.position.needsUpdate = true;
+  // Length line from FRONT_Z to FRONT_Z + targetLen (or full stock if no job)
+  const endZ = (targetLen !== null && targetLen !== undefined) ? (FRONT_Z + targetLen) : BACK_Z;
+  lenPos[0] = 0; lenPos[1] = 0; lenPos[2] = FRONT_Z;
+  lenPos[3] = 0; lenPos[4] = 0; lenPos[5] = endZ;
+  lenGeo.attributes.position.needsUpdate = true;
+  lenTickPos[0] = 0; lenTickPos[1] = -4; lenTickPos[2] = FRONT_Z;
+  lenTickPos[3] = 0; lenTickPos[4] = 4; lenTickPos[5] = FRONT_Z;
+  lenTickPos[6] = 0; lenTickPos[7] = -4; lenTickPos[8] = endZ;
+  lenTickPos[9] = 0; lenTickPos[10] = 4; lenTickPos[11] = endZ;
+  lenTickGeo.attributes.position.needsUpdate = true;
+}
+updateGuideLines();
+updateTargetLine();
+
+function updateTargetPanelUI() {
+  $('target-dia').textContent = targetDia !== null ? targetDia.toFixed(2) : '--';
+  $('target-len').textContent = targetLen !== null ? targetLen.toFixed(2) : '--';
+  updateTargetProgress();
+}
+function updateTargetProgress() {
+  const el = $('target-progress');
+  if (!el) return;
+  if (targetDia === null || targetLen === null) {
+    el.textContent = 'Waiting for teacher job assignment…';
+    return;
+  }
+  const idx = sliceIndexAtZ(targetZ);
+  const currentDia = idx >= 0 ? slices[idx].radius * 2 : null;
+  if (currentDia === null) { el.textContent = 'Target position is outside the workpiece.'; return; }
+  const diff = Math.abs(currentDia - targetDia);
+  const tol = 0.20;
+  if (diff <= tol) {
+    el.innerHTML = `Current Ø at target: <span class="ok">${currentDia.toFixed(2)} mm</span> — <span class="ok">ON TARGET ✓</span>`;
+  } else if (currentDia > targetDia) {
+    el.innerHTML = `Current Ø at target: <span class="bad">${currentDia.toFixed(2)} mm</span> — turn off ${(currentDia - targetDia).toFixed(2)} mm more (diameter).`;
+  } else {
+    el.innerHTML = `Current Ø at target: <span class="bad">${currentDia.toFixed(2)} mm</span> — OVERSHOT by ${(targetDia - currentDia).toFixed(2)} mm. Reset and retry.`;
+  }
+}
+
+/* ---------------- Carriage + Round Pin ---------------- */
+const carriageGroup = new THREE.Group();
+carriageGroup.position.set(0, 0, state.carriageZ);
+scene.add(carriageGroup);
+
+box(carriageGroup, 30, 34, 42, 34, 50, 0, matWorn);
+cyl(carriageGroup, 19, 4, 52, 48, 0, matWhiteWheel, 'x', 36);
+cyl(carriageGroup, 5, 8, 52, 48, 0, matSteel, 'x', 16);
+cyl(carriageGroup, 2.5, 14, 52, 62, 8, matDarkSteel, 'z', 10);
+cyl(carriageGroup, 2, 18, 50, 38, 12, matSteel, 'x', 10);
+cyl(carriageGroup, 2, 18, 50, 38, -12, matSteel, 'x', 10);
+
+box(carriageGroup, 64, 7, 58, 4, 72, 0, matDarkSteel);
+for (const [hx, hz] of [[-18,-18],[18,-18],[-18,18],[18,18],[0,0]]) {
+  cyl(carriageGroup, 1.8, 8, hx+4, 73, hz, matBlackWheel, 'y', 10);
+}
+
+const crossSlideGroup = new THREE.Group();
+crossSlideGroup.position.set(state.toolX, 0, -TOOL_TIP_OFFSET);
+carriageGroup.add(crossSlideGroup);
+
+box(crossSlideGroup, 42, 8, 40, 38, 78, 0, matCastIron);
+cyl(crossSlideGroup, 16, 6, 50, 84, 0, matDarkSteel, 'y', 32);
+box(crossSlideGroup, 30, 10, 26, 50, 90, 0, matDarkSteel);
+cyl(crossSlideGroup, 11, 5, 64, 80, 0, matWhiteWheel, 'x', 32);
+cyl(crossSlideGroup, 3.5, 8, 64, 80, 0, matSteel, 'x', 16);
+
+box(crossSlideGroup, 24, 8, 28, 50, 97, 0, matCastIron);
+box(crossSlideGroup, 20, 16, 24, 50, 102, 0, matDarkSteel);
+cyl(crossSlideGroup, 2.6, 7, 44, 112, -6, matSteel, 'y', 12);
+cyl(crossSlideGroup, 2.6, 7, 56, 112, 6, matSteel, 'y', 12);
+cyl(crossSlideGroup, 4, 7, 50, 113, 0, matDarkSteel, 'y', 16);
+const lever2 = cyl(crossSlideGroup, 2, 38, 58, 122, 6, matDarkSteel, 'y', 12);
+lever2.rotation.z = -0.7; lever2.rotation.x = 0.25;
+cyl(crossSlideGroup, 3.2, 5, 72, 135, 11, matDarkSteel, 'y', 12);
+
+/* Use a floating holder: toolpost rises from the cross-slide, pin stays at Y=100 */
+const pinGeometry = new THREE.CylinderGeometry(PIN_RADIUS, PIN_RADIUS, PIN_LENGTH, 32);
+pinGeometry.rotateZ(Math.PI/2);
+const pin = new THREE.Mesh(pinGeometry, matPin);
+pin.position.set(PIN_LENGTH/2, CENTER_Y, 0);
+pin.castShadow = true;
+crossSlideGroup.add(pin);
+
+const tipMarker = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffdd66 }));
+tipMarker.position.set(0, CENTER_Y, 0);
+crossSlideGroup.add(tipMarker);
+
+/* ---------------- Sparks ---------------- */
+const SPARK_MAX = 500;
+const sparkPos = new Float32Array(SPARK_MAX*3);
+const sparkVel = new Float32Array(SPARK_MAX*3);
+const sparkLife = new Float32Array(SPARK_MAX);
+for (let i = 0; i < SPARK_MAX; i++) sparkPos[i*3+1] = -9999;
+const sparkGeo = new THREE.BufferGeometry();
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+  color: 0xffaa33, size: 1.7, sizeAttenuation: true,
+  transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false,
+}));
+sparks.frustumCulled = false;
+scene.add(sparks);
+let sparkCursor = 0;
+function spawnSparks(x, y, z, count) {
+  for (let n = 0; n < count; n++) {
+    const i = sparkCursor = (sparkCursor + 1) % SPARK_MAX;
+    sparkPos[i*3] = x; sparkPos[i*3+1] = y; sparkPos[i*3+2] = z;
+    sparkVel[i*3] = -6 + Math.random()*10; sparkVel[i*3+1] = -4 + Math.random()*14; sparkVel[i*3+2] = -7 + Math.random()*14;
+    sparkLife[i] = 0.35 + Math.random()*0.55;
+  }
+}
+function updateSparks(dt) {
+  for (let i = 0; i < SPARK_MAX; i++) {
+    if (sparkLife[i] <= 0) continue;
+    sparkLife[i] -= dt;
+    if (sparkLife[i] <= 0) { sparkPos[i*3+1] = -9999; continue; }
+    sparkVel[i*3+1] -= 34*dt;
+    sparkPos[i*3] += sparkVel[i*3]*dt; sparkPos[i*3+1] += sparkVel[i*3+1]*dt; sparkPos[i*3+2] += sparkVel[i*3+2]*dt;
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+}
+
+/* ---------------- Physics helpers ---------------- */
+let activeSliceIndex = -1;
+let passStartRadius = null;
+let sliceStartRadius = new Map(); // sliceIdx -> radius at first touch (for overcut detection across Z moves)
+let isCutting = false;
+let hardStopFlash = 0;
+function setStatus(msg) { $('status-message').textContent = msg; }
+function crash(reason) {
+  if (state.crashed) return;
+  state.crashed = true; state.spindleOn = false; isCutting = false;
+  $('crash-reason').textContent = reason;
+  $('crash-overlay').classList.add('visible');
+  refreshSpindleButton();
+  safeEmit('student-crashed', { studentId, reason });
+}
+function applyFacingCut(idx, tipX) {
+  /* Facing: depth is measured from the FIRST slice of the current pass (face),
+     not from the slice you happen to move into. So moving Z while engaged
+     doesn't create a fake "huge depth" from an already-thinned slice. */
+  // Find the smallest-radius slice likely touched? Use active pass start for limit,
+  // but apply the cut to THIS slice only if it's deeper than its own radius.
+  const limit = FACING_MAX_DEPTH;
+  // Overcut is only a crash on a genuine single pass, not on light Z-moves:
+  // allow tiny creep (0.05 mm) before counting as a new pass cut.
+  const passStart = (passStartRadius !== null ? passStartRadius : slices[idx].radius);
+  const depth = passStart - tipX;
+  if (depth > limit + 1e-9) {
+    return false; // caller decides: reclaim + warn, don't crash on Z-move
+  }
+  const slice = slices[idx];
+  if (tipX < slice.radius - 1e-6) { slice.radius = tipX; refreshSliceMesh(slice); slice.glow = 1; }
+  return true;
+}
+function checkCut() {
+  isCutting = false;
+  if (state.crashed || !state.spindleOn || state.submitted) { activeSliceIndex = -1; passStartRadius = null; return; }
+  const tipZ = getToolTipZ();
+  const tipX = getToolTipX();
+  const idx = sliceIndexAtZ(tipZ);
+  if (idx < 0) { activeSliceIndex = -1; passStartRadius = null; return; }
+  const slice = slices[idx];
+
+  if (tipX >= slice.radius - 1e-6) { activeSliceIndex = -1; passStartRadius = null; return; }
+
+  /* --- Special case: Z-move into an already-thinned slice ---
+     If this slice was already cut deeper earlier (radius << current pass start),
+     touching it again should NOT crash with "2.0 mm exceeds limit".
+     Instead, reclaim the pass (you're just moving sideways) and cut only the
+     *remaining* depth from this slice's own radius, or do nothing if already past it. */
+  if (idx !== activeSliceIndex) {
+    // First touch on this slice in a while
+    const everTouched = sliceStartRadius.has(idx);
+    const priorRadius = everTouched ? sliceStartRadius.get(idx) : slice.radius;
+    // If slice is already far smaller than a fresh pass would allow, it's a Z-move reclaim
+    if (everTouched && (priorRadius - tipX) > TURNING_MAX_DEPTH + 1e-9 && tipX < slice.radius) {
+      // Z-move into a slice that is still much fatter than the tool: clamp the
+      // tool back to the surface (+ max depth) instead of burying it inside.
+      activeSliceIndex = idx;
+      passStartRadius = slice.radius;
+      const limitNow = state.mode === 'facing' ? FACING_MAX_DEPTH : TURNING_MAX_DEPTH;
+      if (slice.radius - tipX > limitNow + 1e-9) {
+        const clampedX = slice.radius - limitNow;
+        state.toolX = clampedX; // pull the pin back out to the surface
+        slice.radius = clampedX; refreshSliceMesh(slice); slice.glow = 1; isCutting = true;
+        if (hardStopFlash <= 0) { setStatus('⚠ Tool was too deep for this slice — pulled back to max depth ' + limitNow + ' mm. Retract (X out) before moving Z.'); hardStopFlash = 1.2; }
+        return;
+      }
+      slice.radius = tipX; refreshSliceMesh(slice); slice.glow = 1; isCutting = true;
+      return;
+    }
+    activeSliceIndex = idx;
+    passStartRadius = slice.radius;
+    if (!everTouched) sliceStartRadius.set(idx, slice.radius);
+  }
+
+  const depth = passStartRadius - tipX;
+  const limit = state.mode === 'facing' ? FACING_MAX_DEPTH : TURNING_MAX_DEPTH;
+
+  /* Depth check: small overshoot clamps, gross error crashes.
+     This stops the "hold ↑ briefly = crash" sensitivity, but a really
+     wrong Infeed (e.g. 2 mm in one go) still breaks the machine. */
+  const forgiving = isForgiving();
+  if (depth > limit + 0.5) {
+    crash(state.mode === 'facing'
+      ? `Facing depth ${depth.toFixed(2)} mm exceeds the 0.1 mm facing limit. The tool dug in and smashed the workpiece.`
+      : `Turning depth ${depth.toFixed(2)} mm exceeds the 0.5 mm turning limit. The tool dug in and smashed the workpiece.`);
+    return;
+  }
+  if (depth > limit + 1e-9) {
+    const clampedX = passStartRadius - limit;
+    state.toolX = clampedX;
+    slice.radius = clampedX; refreshSliceMesh(slice); slice.glow = 1; isCutting = true;
+    if (hardStopFlash <= 0) { setStatus('⚠ Max depth ' + limit + ' mm per pass — tool stopped at the surface. Retract (↓) to start a new pass.'); hardStopFlash = 1.2; }
+    return;
+  }
+
+  // Normal cut
+  slice.radius = tipX; refreshSliceMesh(slice); slice.glow = 1; isCutting = true;
+}
+
+/* Forgiving toggle: when checked (default), a Z-move into an already-thinned slice
+   won't trigger the "depth exceeds limit" crash — it will warn and reclaim the pass. */
+function isForgiving() { const el = $('chk-forgiving'); return !el || el.checked; }
+function moveCarriage(delta) {
+  const maxCarriage = CHUCK_FACE_Z + TOOL_TIP_OFFSET;
+  const minCarriage = TIP_Z_MIN + TOOL_TIP_OFFSET;
+  const next = state.carriageZ + delta;
+  if (next > maxCarriage) {
+    state.carriageZ = maxCarriage;
+    if (hardStopFlash <= 0) { setStatus('⚠ HARD STOP — tool tip is at the chuck face (Z = 90).'); hardStopFlash = 1.2; }
+    return;
+  }
+  state.carriageZ = clamp(next, minCarriage, maxCarriage);
+}
+
+/* --- Quick positions: move pin tip to exact Z, retracting first so you don't crash ---
+   Tip Z = carriageZ - TOOL_TIP_OFFSET  =>  carriageZ = TipZ + TOOL_TIP_OFFSET.
+   Facing runs with the pin ENTERING the front face from outside (Tip Z just < FRONT_Z),
+   so offset it by -2 mm so it doesn't slam into the slice. Turning never enters the part. */
+function goToTipZ(wantTipZ, modeLabel) {
+  if (!isFinite(wantTipZ)) wantTipZ = FRONT_Z;
+  // Retract first (same as Retract Tool)
+  state.toolX = 48;
+  state.zeroX = 48;
+  state.targetToolX = 48;
+  state.carriageZ = clamp(wantTipZ + TOOL_TIP_OFFSET, 35 + TOOL_TIP_OFFSET, CHUCK_FACE_Z + TOOL_TIP_OFFSET);
+  state.zeroZ = state.carriageZ;
+  setStatus(modeLabel + ' — Tip Z ' + getToolTipZ().toFixed(1) + ' mm. Retracted (X 48). Now set Infeed.');
+  // Re-assert mode buttons
+  if (modeLabel.indexOf('Facing') !== -1) { state.mode = 'facing'; refreshModeButtons(); }
+  if (modeLabel.indexOf('Turning') !== -1) { state.mode = 'turning'; refreshModeButtons(); }
+}
+function moveToolX(delta) { state.targetToolX = null; state.toolX = clamp(state.toolX + delta, TOOL_X_MIN, TOOL_X_MAX); }
+function resetSimulation() {
+  for (const s of slices) { s.radius = WORKPIECE_RADIUS; s.glow = 0; s.mesh.material.emissiveIntensity = 0; refreshSliceMesh(s); }
+  sliceStartRadius.clear();
+  state.carriageZ = 85; state.toolX = 30; state.zeroX = 30; state.zeroZ = 85;
+  state.targetToolX = null; state.crashed = false; state.spindleOn = true; state.submitted = false;
+  activeSliceIndex = -1; passStartRadius = null; isCutting = false;
+  $('crash-overlay').classList.remove('visible');
+  $('submit-overlay').classList.remove('visible');
+  $('btn-finish-part').disabled = false;
+  setStatus('Workpiece reset to Ø50 mm.');
+  refreshSpindleButton(); refreshModeButtons();
+  safeEmit('student-working', { studentId });
+  updateTargetPanelUI();
+}
+
+function submitPart() {
+  if (state.submitted) return;
+  state.submitted = true;
+  $('btn-finish-part').disabled = true;
+  const radii = slices.map(s => s.radius);
+  const diagonals = radii.map(r => r * 2);
+  const payload = { studentId, radii, diagonals, targetDia, targetLen };
+  safeEmit('submit-part', payload);
+  safeEmit('student-finished', payload);
+  $('submit-overlay').classList.add('visible');
+  setTimeout(() => { window.location.href = 'student-waiting.html'; }, 2000);
+}
+$('btn-finish-part').addEventListener('click', submitPart);
+
+/* ---------------- UI ---------------- */
+function refreshSpindleButton() {
+  const b = $('btn-spindle');
+  b.textContent = state.spindleOn ? 'Spindle: ON' : 'Spindle: OFF';
+  b.classList.toggle('active', state.spindleOn);
+}
+function refreshModeButtons() {
+  $('btn-mode-turning').classList.toggle('active', state.mode === 'turning');
+  $('btn-mode-facing').classList.toggle('active', state.mode === 'facing');
+}
+$('btn-spindle').addEventListener('click', () => { state.spindleOn = !state.spindleOn; refreshSpindleButton(); });
+$('btn-mode-turning').addEventListener('click', () => { state.mode = 'turning'; refreshModeButtons(); setStatus('Turning mode — max 0.5 mm depth per pass.'); });
+$('btn-mode-facing').addEventListener('click', () => { state.mode = 'facing'; refreshModeButtons(); setStatus('Facing mode — max 0.1 mm depth per pass.'); });
+$('btn-zero-x').addEventListener('click', () => { state.zeroX = state.toolX; setStatus('X zeroed at current tool position (DRO X = 0.00).'); });
+$('btn-zero-z').addEventListener('click', () => { state.zeroZ = state.carriageZ; setStatus('Z zeroed at current carriage position (DRO Z = 0.00).'); });
+$('btn-infeed').addEventListener('click', () => {
+  const amount = parseFloat($('infeed-input').value);
+  if (!isFinite(amount) || amount <= 0) { setStatus('Enter a positive infeed value, e.g. 0.5'); return; }
+  state.targetToolX = clamp(state.zeroX - amount, TOOL_X_MIN, TOOL_X_MAX);
+  setStatus(`Infeed ${amount.toFixed(2)} mm from Zero X…`);
+});
+$('btn-retract').addEventListener('click', () => { state.targetToolX = 48; setStatus('Retracting tool…'); });
+$('btn-touch-off').addEventListener('click', () => { state.targetToolX = WORKPIECE_RADIUS + 0.01; setStatus('Tool moved to just touch the Ø50 surface — now Zero X, then Infeed.'); });
+$('btn-facing-pos').addEventListener('click', () => { state.carriageZ = FRONT_Z + 1.25 + TOOL_TIP_OFFSET; setStatus('Carriage at front face (Tip Z 41.3) — ready to face.'); });
+$('btn-pos-facing').addEventListener('click', () => { goToTipZ(FRONT_Z + 1.25, 'Facing — Go to Facing'); });
+$('btn-pos-turning').addEventListener('click', () => { const tz = targetZ || 60; goToTipZ(tz, 'Turning — Go to Turning'); });
+$('btn-pos-stop').addEventListener('click', () => { const tz = targetZ || 60; goToTipZ(tz, 'Stop — Go to Stop'); });
+$('btn-reset').addEventListener('click', resetSimulation);
+$('btn-crash-reset').addEventListener('click', resetSimulation);
+$('teacher-target-z').addEventListener('input', e => {
+  targetZ = parseFloat(e.target.value);
+  targetLen = null;
+  $('teacher-target-z-label').textContent = targetZ.toFixed(1);
+  updateTargetLine(); updateTargetPanelUI();
+});
+$('chk-target').addEventListener('change', e => {
+  const v = e.target.checked;
+  targetLine.visible = targetRing.visible = v;
+  const hasT = (targetDia !== null && targetLen !== null);
+  ghost.visible = ghostRingFront.visible = ghostRingBack.visible = stopRing.visible = labelTarget.visible = labelLen.visible = v && hasT;
+  labelStock.visible = v;
+});
+$('chk-guides').addEventListener('change', () => updateGuideLines());
+$('speed-range').addEventListener('input', e => { state.speedRPM = parseInt(e.target.value, 10); $('speed-label').textContent = state.speedRPM + ' RPM'; });
+
+const keys = new Set();
+window.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+});
+window.addEventListener('keyup', e => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+
+function updateDRO() {
+  const droX = state.toolX - state.zeroX;
+  const droZ = state.carriageZ - state.zeroZ;
+  $('dro-x').textContent = (droX >= 0 ? '+' : '') + droX.toFixed(2);
+  $('dro-z').textContent = (droZ >= 0 ? '+' : '') + droZ.toFixed(2);
+  const idx = sliceIndexAtZ(getToolTipZ());
+  $('dro-dia').textContent = idx >= 0 ? (slices[idx].radius * 2).toFixed(2) : '—';
+  $('dro-depth').textContent = passStartRadius !== null ? (passStartRadius - state.toolX).toFixed(2) : '0.00';
+  $('dro-mode').textContent = state.mode.toUpperCase();
+  $('dro-rpm').textContent = state.spindleOn ? (state.speedRPM + ' RPM') : 'OFF';
+  $('dro-tip').textContent = getToolTipZ().toFixed(2);
+  updateTargetProgress();
+}
+
+/* ---------------- Main loop ---------------- */
+const clock = new THREE.Clock();
+let sparkAccum = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const CARRIAGE_SPEED = 18, TOOL_SPEED = 4;
+  if (keys.has('ArrowRight')) moveCarriage(-CARRIAGE_SPEED * dt);
+  if (keys.has('ArrowLeft')) moveCarriage(CARRIAGE_SPEED * dt);
+  if (keys.has('ArrowUp')) moveToolX(-TOOL_SPEED * dt);
+  if (keys.has('ArrowDown')) moveToolX(TOOL_SPEED * dt);
+  if (hardStopFlash > 0) { hardStopFlash -= dt; if (hardStopFlash <= 0) setStatus(''); }
+  if (state.targetToolX !== null) {
+    const diff = state.targetToolX - state.toolX, step = 5 * dt;
+    if (Math.abs(diff) <= Math.max(step, 0.02)) { state.toolX = state.targetToolX; state.targetToolX = null; }
+    else state.toolX += Math.sign(diff) * step;
+  }
+  carriageGroup.position.z = state.carriageZ;
+  crossSlideGroup.position.x = state.toolX;
+  if (state.spindleOn && !state.crashed) {
+    const radPerSec = (state.speedRPM / 60) * Math.PI * 2 * 0.16;
+    workpieceGroup.rotation.z -= radPerSec * dt;
+  }
+  checkCut();
+  for (const s of slices) {
+    if (s.glow > 0) { s.glow = Math.max(0, s.glow - dt * 1.6); s.mesh.material.emissiveIntensity = s.glow * 1.1; }
+  }
+  /* Pin-tip indicator: green = cutting, yellow = safe/not touching, red = crash proximity */
+  const tipZNow = getToolTipZ(), tipXNow = getToolTipX();
+  const sliceIdxNow = sliceIndexAtZ(tipZNow);
+  const touching = (sliceIdxNow >= 0 && tipXNow < slices[sliceIdxNow].radius);
+  if (isCutting) {
+    tipMarker.material.color.setHex(0xff5533);
+    tipMarker.scale.setScalar(1.25);
+  } else if (touching) {
+    tipMarker.material.color.setHex(0xff5533);
+    tipMarker.scale.setScalar(1.1);
+  } else {
+    tipMarker.material.color.setHex(0xffdd66);
+    tipMarker.scale.setScalar(1);
+  }
+  const tipReadout = $('tip-readout');
+  if (tipReadout) {
+    tipReadout.textContent = 'X ' + tipXNow.toFixed(1) + ' / Z ' + tipZNow.toFixed(1) + (isCutting ? '  • CUTTING' : (touching ? '  • TOUCHING' : '  • SAFE'));
+    tipReadout.style.color = isCutting ? '#ff5533' : (touching ? '#ffbb33' : '#7cff6b');
+  }
+
+  if (isCutting) {
+    cutLight.intensity = 2.2 + Math.random() * 1.2;
+    cutLight.position.set(getToolTipX(), CENTER_Y, getToolTipZ());
+    sparkAccum += dt * 90;
+    while (sparkAccum >= 1) { sparkAccum -= 1; spawnSparks(getToolTipX(), CENTER_Y - 2, getToolTipZ(), 1); }
+  } else {
+    cutLight.intensity *= 0.8;
+  }
+  updateSparks(dt);
+  updateTargetLine();
+  updateDRO();
+  controls.update();
+  renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+refreshSpindleButton(); refreshModeButtons(); updateDRO(); updateTargetPanelUI();
+animate();
+</script>
+</body>
+</html>

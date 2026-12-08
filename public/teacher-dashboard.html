@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Dashboard</title>
+    <link rel="stylesheet" href="CSS/style.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body { display: block; padding: 20px; overflow: auto; height: auto; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 16px; }
+        .pin-box { font-size: 32px; font-weight: bold; color: var(--accent); background: #000; padding: 10px 20px; border-radius: 8px; border: 1px solid var(--accent); letter-spacing: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        th { color: var(--dim); text-transform: uppercase; font-size: 12px; }
+        .status { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; white-space: nowrap; }
+        .status.Waiting { background: #555; color: #fff; }
+        .status.Working { background: #3d7fb8; color: #fff; }
+        .status.Finished { background: var(--accent); color: #000; }
+        .status.Crashed { background: var(--danger); color: #fff; }
+        .job-wrap { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+        .job-wrap input { flex:0 0 120px; min-width:110px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Teacher Dashboard</h1>
+            <div style="text-align: right;">
+                <div style="color: var(--dim); font-size: 12px;">Room PIN (give to students)</div>
+                <div class="pin-box" id="pin-display">------</div>
+                <button onclick="createRoom()" style="margin-top: 5px;">Create Room / New PIN</button>
+            </div>
+        </div>
+
+        <div class="glass-panel job-wrap">
+            <strong>Assign Job:</strong>
+            <label style="font-size:13px; color:var(--dim)">Target Diameter (mm)</label>
+            <input id="job-dia" type="number" step="0.1" value="24">
+            <label style="font-size:13px; color:var(--dim)">Target Length (mm)</label>
+            <input id="job-len" type="number" step="0.1" value="80">
+            <span style="font-size:12px;color:var(--dim)">Click <b>Assign Job</b> next to a student, or <b>Assign to ALL</b> to send to everyone.</span>
+            <button class="blue" onclick="assignJobAll()">Assign to ALL Students</button>
+        </div>
+
+        <div class="glass-panel">
+            <table>
+                <thead><tr><th>Student</th><th>Status</th><th>Target</th><th>Action</th></tr></thead>
+                <tbody id="student-list"><tr><td colspan="4" style="color:var(--dim)">Waiting for students to join with the Room PIN…</td></tr></tbody>
+            </table>
+        </div>
+
+        <div style="text-align:center; margin-top:15px;">
+            <button onclick="window.location.href='index.html'">Back to Main Menu</button>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        const teacherPin = sessionStorage.getItem('teacherPin');
+        if (!teacherPin || !sessionStorage.getItem('teacherHost')) {
+          window.location.href = 'teacher-login.html';
+        }
+        socket.emit('teacher-host', { pin: teacherPin });
+
+        let students = {};
+        const tbody = document.getElementById('student-list');
+
+        async function createRoom() {
+            try {
+                const res = await fetch('/api/create-room', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: teacherPin })
+                });
+                const data = await res.json();
+                if (data.success) document.getElementById('pin-display').textContent = data.pin;
+            } catch (e) { }
+        }
+
+        socket.on('room-created', (data) => {
+            document.getElementById('pin-display').textContent = data.pin;
+        });
+        socket.on('host-denied', (data) => {
+            alert(data.message || 'Incorrect teacher PIN');
+            window.location.href = 'teacher-login.html';
+        });
+
+        socket.on('students-list', (list) => {
+            students = {};
+            (list || []).forEach(s => {
+                students[s.studentId || s.id] = { name: s.name, status: s.status || 'Waiting' };
+            });
+            renderTable();
+        });
+        socket.on('student-joined', (data) => {
+            const id = data.studentId;
+            if (!students[id]) students[id] = { name: data.name, status: data.status || 'Waiting' };
+            else students[id].status = data.status || students[id].status;
+            renderTable();
+        });
+        socket.on('student-status-update', (data) => {
+            const id = data.studentId;
+            if (!students[id]) students[id] = { name: 'Student #' + id, status: data.status };
+            else students[id].status = data.status;
+            renderTable();
+        });
+        socket.on('student-finished', (data) => {
+            const id = data.studentId;
+            if (students[id]) students[id].status = 'Finished';
+            else students[id] = { name: 'Student #' + id, status: 'Finished' };
+            renderTable();
+        });
+        socket.on('student-crashed', (data) => {
+            const id = data.studentId;
+            if (students[id]) students[id].status = 'Crashed';
+            else students[id] = { name: 'Student #' + id, status: 'Crashed' };
+            renderTable();
+        });
+        socket.on('student-working', (data) => {
+            const id = data.studentId;
+            if (students[id]) students[id].status = 'Working';
+            else students[id] = { name: 'Student #' + id, status: 'Working' };
+            renderTable();
+        });
+
+        function renderTable() {
+            const entries = Object.entries(students);
+            if (!entries.length) {
+                tbody.innerHTML = '<tr><td colspan="4" style="color:var(--dim)">Waiting for students to join with the Room PIN…</td></tr>';
+                return;
+            }
+            tbody.innerHTML = '';
+            entries.forEach(([id, info]) => {
+                const tr = document.createElement('tr');
+                const dia = document.getElementById('job-dia').value;
+                const len = document.getElementById('job-len').value;
+                tr.innerHTML =
+                    '<td>' + (info.name || ('Student #' + id)) + ' #' + id + '</td>' +
+                    '<td><span class="status ' + info.status + '">' + info.status + '</span></td>' +
+                    '<td style="font-size:13px;color:var(--dim)">Ø' + dia + ' × ' + len + ' mm</td>' +
+                    '<td><button class="blue" onclick="assignJob(\'' + id + '\')">Assign Job</button></td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        function getJob() {
+            const dia = parseFloat(document.getElementById('job-dia').value);
+            const len = parseFloat(document.getElementById('job-len').value);
+            if (!isFinite(dia) || !isFinite(len)) { alert('Enter Target Diameter and Target Length'); return null; }
+            return { targetDia: dia, targetLen: len };
+        }
+
+        function assignJob(studentId) {
+            const job = getJob();
+            if (!job) return;
+            socket.emit('assign-job', { studentId, job });
+            if (students[studentId]) students[studentId].status = 'Working';
+            renderTable();
+            alert('Job Assigned to Student ' + studentId + ': Ø' + job.targetDia + 'mm, L' + job.targetLen + 'mm');
+        }
+
+        function assignJobAll() {
+            const job = getJob();
+            if (!job) return;
+            socket.emit('assign-job', { studentId: 'all', job });
+            Object.keys(students).forEach(id => { students[id].status = 'Working'; });
+            renderTable();
+            alert('Job Assigned to ALL students: Ø' + job.targetDia + 'mm, L' + job.targetLen + 'mm');
+        }
+    </script>
+</body>
+</html>

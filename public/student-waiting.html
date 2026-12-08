@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Waiting Room</title>
+    <link rel="stylesheet" href="CSS/style.css">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+    <div class="glass-panel" style="text-align: center; width: 440px;">
+        <h1>Waiting for Teacher</h1>
+        <p style="color: var(--dim); margin-bottom: 20px;">You joined the room!<br>Please wait while your instructor assigns your lathe job.</p>
+        <div id="student-info" style="color:var(--accent); font-weight:bold; margin-bottom:10px;"></div>
+        <div class="error" id="err" style="display:none;"></div>
+        <div id="status" style="color:var(--dim); font-size:13px; margin-top:15px;">Connected — waiting for job assignment…</div>
+        <div id="job-info" style="color:var(--accent); margin-top:10px; font-weight:bold; font-size:18px;"></div>
+        <button onclick="window.location.href='index.html'" style="margin-top:20px; background:transparent; border:1px solid #555; color:#888;">Leave Room</button>
+    </div>
+    <script>
+        const socket = io();
+        const studentId = sessionStorage.getItem('studentId');
+        const studentName = sessionStorage.getItem('studentName') || 'Student';
+        if (!studentId) {
+          window.location.href = 'student-login.html';
+        }
+        document.getElementById('student-info').textContent = studentName + ' • ID ' + studentId;
+        socket.emit('student-join', { studentId, name: studentName });
+        socket.emit('student-working', { studentId });
+
+        socket.on('job-assigned', (job) => {
+            const targetDia = job.targetDia ?? job.targetDiameter;
+            const targetLen = job.targetLen ?? job.targetLength;
+            sessionStorage.setItem('jobDia', targetDia);
+            sessionStorage.setItem('jobLen', targetLen);
+            sessionStorage.setItem('targetDia', targetDia);
+            sessionStorage.setItem('targetLen', targetLen);
+            document.getElementById('job-info').textContent = `Job assigned: Ø${targetDia}mm × ${targetLen}mm — opening lathe…`;
+            document.getElementById('status').textContent = 'Opening lathe simulator…';
+            setTimeout(() => { window.location.href = 'lathe.html'; }, 700);
+        });
+    </script>
+</body>
+</html>

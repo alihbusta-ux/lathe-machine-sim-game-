@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Join</title>
+    <link rel="stylesheet" href="CSS/style.css">
+</head>
+<body>
+    <div class="glass-panel" style="width: 500px;">
+        <h1 style="color: var(--accent);">Student Join</h1>
+        <p style="color: var(--dim); margin-bottom:20px;">Enter your name and the 6-digit Room PIN from your teacher. No password needed.</p>
+
+        <h2>Join Room</h2>
+        <div class="row">
+            <input type="text" id="s-name" placeholder="Your Name">
+            <input type="text" id="s-pin" placeholder="Room PIN (6 digits)" maxlength="6" style="text-align:center; letter-spacing:4px;">
+        </div>
+        <button onclick="joinRoom()" style="width:100%;">Join Room →</button>
+        <div class="error" id="err" style="display:none; text-align:center; margin-top:15px;"></div>
+    </div>
+    <script>
+        async function joinRoom() {
+            const name = document.getElementById('s-name').value.trim();
+            const pin = document.getElementById('s-pin').value.trim();
+            const err = document.getElementById('err');
+            if (!name) { err.textContent = "Please enter your name."; err.style.display = 'block'; return; }
+            if (!pin || pin.length !== 6) { err.textContent = "Room PIN must be 6 digits."; err.style.display = 'block'; return; }
+
+            try {
+                const res = await fetch('/api/join-room', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const studentId = 'S' + Math.random().toString(36).slice(2, 8).toUpperCase();
+                    sessionStorage.setItem('studentId', studentId);
+                    sessionStorage.setItem('studentName', name);
+                    window.location.href = 'student-waiting.html';
+                } else {
+                    err.textContent = data.message || 'Invalid room PIN. Ask your teacher for the correct PIN.'; err.style.display = 'block';
+                }
+            } catch (e) {
+                err.textContent = "Server error. Is backend running? Run 'node server.js' first."; err.style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>

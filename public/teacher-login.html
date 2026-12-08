@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Host</title>
+    <link rel="stylesheet" href="CSS/style.css">
+</head>
+<body>
+    <div class="glass-panel" style="width: 450px;">
+        <h1 style="color: var(--blue);">Teacher Host</h1>
+        <p style="color: var(--dim); margin-bottom:10px;">Enter the teacher PIN to open a room for students.</p>
+        <h2>Teacher PIN</h2>
+        <div class="row">
+            <input type="password" id="t-pin" placeholder="Teacher PIN (1234)" maxlength="4" style="text-align:center; letter-spacing:6px;">
+            <button class="blue" onclick="hostRoom()">Host Room</button>
+        </div>
+        <div class="error" id="err" style="display:none; text-align:center; margin-top:15px;"></div>
+        <p style="color: var(--dim); font-size:13px; text-align:center; margin-top:15px;">
+            After hosting, you will get a 6-digit Room PIN to give to students.
+        </p>
+    </div>
+    <script>
+        async function hostRoom() {
+            const pin = document.getElementById('t-pin').value;
+            const err = document.getElementById('err');
+            try {
+                const res = await fetch('/api/teacher/verify-pin', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    sessionStorage.setItem('teacherHost', '1');
+                    sessionStorage.setItem('teacherPin', pin);
+                    window.location.href = 'teacher-dashboard.html';
+                } else {
+                    err.textContent = data.message || 'Incorrect teacher PIN.'; err.style.display = 'block';
+                }
+            } catch (e) {
+                err.textContent = "Failed to connect. Did you run 'node server.js'?"; err.style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>
